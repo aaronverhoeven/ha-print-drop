@@ -1,0 +1,31 @@
+send_file:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: print_drop
+    path:
+      required: true
+      example: /media/prints/bracket.gcode.3mf
+      selector:
+        text:
+    start:
+      default: false
+      selector:
+        boolean:
+    plate:
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    plate_clear:
+      default: false
+      selector:
+        boolean:
+    overwrite:
+      default: true
+      selector:
+        boolean:

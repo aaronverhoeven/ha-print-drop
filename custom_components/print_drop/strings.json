@@ -1,0 +1,97 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add your printer",
+        "description": "On the printer's screen, open Settings > WLAN to find its IP address and access code. Give the printer a fixed IP address in your router so it doesn't change.",
+        "data": {
+          "host": "IP address",
+          "access_code": "Access code",
+          "verify_certificate": "Check the printer's identity"
+        },
+        "data_description": {
+          "access_code": "The code is stored in Home Assistant and only sent to the printer.",
+          "verify_certificate": "Makes sure the access code only goes to a real Bambu Lab printer. Turn this off only if adding the printer fails with a certificate error."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the connection",
+        "description": "Enter the access code again, also if only the address changed.",
+        "data": {
+          "host": "IP address",
+          "access_code": "Access code",
+          "verify_certificate": "Check the printer's identity"
+        }
+      },
+      "reauth_confirm": {
+        "title": "New access code needed",
+        "description": "{name} refused the saved access code. It changes when you refresh it or switch LAN mode. Find the current one on the printer under Settings > WLAN.",
+        "data": {
+          "access_code": "Access code"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Couldn't reach a printer at this address. Check that it is on and on the same network as Home Assistant.",
+      "no_report": "The printer answered but didn't send its status. Restart it and try again.",
+      "invalid_auth": "The printer refused this access code.",
+      "certificate": "The device at this address couldn't prove it is a Bambu Lab printer. Check the address.",
+      "wrong_printer": "This address belongs to a different printer.",
+      "unknown": "Something unexpected went wrong. Check the Home Assistant logs."
+    },
+    "abort": {
+      "already_configured": "This printer is already added.",
+      "reconfigure_successful": "The connection was updated.",
+      "reauth_successful": "The new access code works."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "transfer": {
+        "name": "File transfer",
+        "state": {
+          "idle": "Idle",
+          "sending": "Sending",
+          "starting": "Starting print",
+          "sent": "Sent",
+          "printing": "Print started",
+          "unconfirmed": "Print not confirmed",
+          "failed": "Failed",
+          "cancelled": "Cancelled"
+        }
+      }
+    }
+  },
+  "services": {
+    "send_file": {
+      "name": "Send a sliced file",
+      "description": "Copies a sliced 3MF file to the printer's SD card and can start printing it. Filaments are matched to the AMS by material and color.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Printer",
+          "description": "The printer to send to."
+        },
+        "path": {
+          "name": "File",
+          "description": "A sliced 3MF file in a folder that Home Assistant may read."
+        },
+        "start": {
+          "name": "Start printing",
+          "description": "Start the print after sending. Needs Developer Mode."
+        },
+        "plate": {
+          "name": "Plate",
+          "description": "The plate to print."
+        },
+        "plate_clear": {
+          "name": "The build plate is empty",
+          "description": "Required to start printing. The printer doesn't check this itself."
+        },
+        "overwrite": {
+          "name": "Replace",
+          "description": "Replace a file with the same name on the SD card."
+        }
+      }
+    }
+  }
+}
