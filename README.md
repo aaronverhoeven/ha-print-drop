@@ -20,9 +20,9 @@ It is written for the P1S. Other models use the same protocol, but nobody has tr
 
 ## Install
 
-1. In HACS, open the menu, choose *Custom repositories*, and add `https://github.com/aaronverhoeven/ha-print-drop` as an *Integration*.
-2. Download *Print Drop for Bambu Lab* and restart Home Assistant.
-3. Go to *Settings > Devices & services > Add integration* and choose *Print Drop for Bambu Lab*.
+1. [Add this repository to your Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=aaronverhoeven&repository=ha-print-drop&category=integration), the built-in successor of HACS. Or go to *Settings > Marketplace > Add from link* and enter `aaronverhoeven/ha-print-drop`. On Home Assistant 2026.10, use *Custom repositories* in the HACS menu.
+2. Select *Install*, and restart Home Assistant if it asks you to.
+3. [Add the integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=print_drop), or find *Print Drop for Bambu Lab* under *Settings > Devices & services > Add integration*.
 4. Enter the IP address and access code. Both are on the printer's screen under *Settings > WLAN*. Give the printer a fixed address in your router.
 
 *Print Drop* then appears in the sidebar for administrators.
