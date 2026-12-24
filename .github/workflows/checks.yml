@@ -19,6 +19,8 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
+          # Topics only matter for HACS's default list. They are set on GitHub's page.
+          ignore: topics
   tests:
     runs-on: ubuntu-latest
     steps:
