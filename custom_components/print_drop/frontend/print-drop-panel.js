@@ -1,4 +1,4 @@
-/* Print Drop: the page in the Home Assistant sidebar. No build step, no dependencies. */
+/* Print Drop: the sidebar page and the dashboard card. No build step, no dependencies. */
 
 const BUSY = ["PREPARE", "SLICING", "RUNNING", "PAUSE"];
 const STATES = {
@@ -116,6 +116,8 @@ details[open] summary::before { content: "▾"; }
 .files > div { padding: 10px 0; border-top: 1px solid var(--divider-color, #e0e0e0); flex-wrap: wrap; }
 .files > div:first-child { border-top: 0; }
 .files .grow { flex-basis: 180px; overflow-wrap: anywhere; }
+:host(print-drop-card) { min-height: 0; background: none; }
+:host(print-drop-card) main { max-width: none; padding: 0; }
 `;
 
 /** Make an element. Text always goes in as text, never as HTML. */
@@ -418,9 +420,13 @@ class PrintDropPanel extends HTMLElement {
   // Page
 
   _build() {
-    this._menu = document.createElement("ha-menu-button");
-    this._menu.hass = this._hass;
-    this._menu.narrow = this._narrow;
+    let header = null;
+    if (!this._isCard) {
+      this._menu = document.createElement("ha-menu-button");
+      this._menu.hass = this._hass;
+      this._menu.narrow = this._narrow;
+      header = h("header", {}, this._menu, h("h1", {}, "Print Drop"));
+    }
     this._sections = Object.fromEntries(
       ["printer", "error", "controls", "watcher", "job", "work", "files"].map((name) => [name, h("section", { hidden: true })])
     );
@@ -435,7 +441,7 @@ class PrintDropPanel extends HTMLElement {
     });
     this.shadowRoot.append(
       h("style", {}, CSS),
-      h("header", {}, this._menu, h("h1", {}, "Print Drop")),
+      ...(header ? [header] : []),
       h("main", {}, Object.values(this._sections), this._input)
     );
     // A file that misses the box must not replace the page.
@@ -1094,3 +1100,34 @@ class PrintDropPanel extends HTMLElement {
 }
 
 if (!customElements.get("print-drop-panel")) customElements.define("print-drop-panel", PrintDropPanel);
+
+/** The same page as a dashboard card, without the header. */
+class PrintDropCard extends PrintDropPanel {
+  get _isCard() {
+    return true;
+  }
+
+  setConfig(_config) {}
+
+  getCardSize() {
+    return 8;
+  }
+
+  getGridOptions() {
+    return { columns: "full" };
+  }
+
+  static getStubConfig() {
+    return {};
+  }
+}
+
+if (!customElements.get("print-drop-card")) {
+  customElements.define("print-drop-card", PrintDropCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "print-drop-card",
+    name: "Print Drop",
+    description: "Send files to your Bambu Lab printer and follow the print. For administrators.",
+  });
+}

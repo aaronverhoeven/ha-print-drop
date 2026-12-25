@@ -42,9 +42,20 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await hass.http.async_register_static_paths(
         [StaticPathConfig(STATIC_URL, str(_PANEL_FILE.parent), True)]
     )
+    # The same file holds the dashboard card, so every page has to load it.
+    frontend.add_extra_js_url(hass, await _async_module_url(hass))
     websocket.async_register(hass)
     async_register_services(hass)
     return True
+
+
+async def _async_module_url(hass: HomeAssistant) -> str:
+    """Return the address of the page's code."""
+    # The hash makes browsers fetch the code again after an update.
+    digest = await hass.async_add_executor_job(
+        lambda: hashlib.sha256(_PANEL_FILE.read_bytes()).hexdigest()[:12]
+    )
+    return f"{STATIC_URL}/{_PANEL_FILE.name}?v={digest}"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: PrintDropConfigEntry) -> bool:
@@ -55,17 +66,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: PrintDropConfigEntry) ->
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     if PANEL_URL not in hass.data.get(frontend.DATA_PANELS, {}):
-        # The hash makes browsers fetch the page again after an update.
-        digest = await hass.async_add_executor_job(
-            lambda: hashlib.sha256(_PANEL_FILE.read_bytes()).hexdigest()[:12]
-        )
         await panel_custom.async_register_panel(
             hass,
             frontend_url_path=PANEL_URL,
             webcomponent_name="print-drop-panel",
             sidebar_title="Print Drop",
             sidebar_icon="mdi:printer-3d-nozzle",
-            module_url=f"{STATIC_URL}/{_PANEL_FILE.name}?v={digest}",
+            module_url=await _async_module_url(hass),
             require_admin=True,
         )
     entry.async_on_unload(entry.add_update_listener(_async_options_changed))
