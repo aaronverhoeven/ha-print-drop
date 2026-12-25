@@ -276,8 +276,9 @@ async def test_compare_sends_earlier_layers(hass, fake, entry, world):
         f"media-source://image/{entity}"
         for entity in (*printer.earlier_entities, printer.photo_entity)
     ]
-    assert "photo 1 at layer 5, photo 2 at layer 10, photo 3 at layer 15" in (
-        asked["instructions"]
+    assert (
+        "photo 1 at layer 5, photo 2 at layer 10, photo 3 at layer 15"
+        in (asked["instructions"])
     )
 
 
