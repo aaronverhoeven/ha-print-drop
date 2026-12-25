@@ -329,7 +329,9 @@ class PrintWatcher:
             await asyncio.sleep(interval)
         else:
             due = self.hass.loop.time() + _LONGEST_WAIT
-            while self._layer == layer and self.hass.loop.time() < due:
+            while True:
+                if self._layer != layer or self.hass.loop.time() >= due:
+                    return
                 await asyncio.sleep(_POLL)
 
     async def _async_light(self, on: bool) -> None:
