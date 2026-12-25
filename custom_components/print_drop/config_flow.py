@@ -29,10 +29,12 @@ from .const import (
     CONF_LIGHT,
     CONF_NOTIFY,
     CONF_REACTION,
+    CONF_REFERENCE_EVERY,
     CONF_SERIAL,
     CONF_VERIFY_CERT,
     CONF_WATCH,
     DEFAULT_INTERVAL,
+    DEFAULT_REFERENCE_EVERY,
     DOMAIN,
     MODELS,
     REACTION_NOTIFY,
@@ -200,6 +202,7 @@ class WatcherOptionsFlow(OptionsFlow):
             data[CONF_WATCH] = bool(
                 options.get(CONF_WATCH) and user_input.get(CONF_AI_ENTITY)
             )
+            data[CONF_REFERENCE_EVERY] = int(data[CONF_REFERENCE_EVERY])
             data[CONF_COMPARE] = bool(options.get(CONF_COMPARE))
             return self.async_create_entry(data=data)
 
@@ -233,6 +236,23 @@ class WatcherOptionsFlow(OptionsFlow):
                     ): selector.NumberSelector(
                         selector.NumberSelectorConfig(
                             min=30, max=900, step=10, unit_of_measurement="s"
+                        )
+                    ),
+                    vol.Required(
+                        CONF_BY_LAYER, default=options.get(CONF_BY_LAYER, False)
+                    ): bool,
+                    vol.Required(
+                        CONF_REFERENCE_EVERY,
+                        default=options.get(
+                            CONF_REFERENCE_EVERY, DEFAULT_REFERENCE_EVERY
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=1,
+                            max=100,
+                            step=1,
+                            mode=selector.NumberSelectorMode.BOX,
+                            unit_of_measurement="layers",
                         )
                     ),
                     vol.Required(

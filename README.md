@@ -55,7 +55,9 @@ An AI makes mistakes. It can miss a failure or pause a good print, and small loc
 
 For Ollama, `qwen3-vl:4b-instruct` needs about 3.3 GB plus working memory. Set *Keep alive* to 120 seconds, or the model stays in the graphics card's memory after the print.
 
-*Compare with earlier layers* is off at first. When it is on, up to two earlier photos go with the current one: the watcher keeps the first good photo of every five layers (around layer 1, 5, 10 and so on). This can help to spot spaghetti or a part that moved. Checks take longer, the model needs room for three photos (about 3,500 tokens of context with `qwen3-vl:4b-instruct`), and small models aren't good at comparing, so watch how it does.
+*Compare with earlier layers* is off at first. When it is on, up to two earlier photos go with the current one: the watcher keeps the first good photo of every five layers (around layer 1, 5, 10 and so on), or of as many layers as you choose in its settings. This can help to spot spaghetti or a part that moved. Checks take longer, the model needs room for three photos (about 3,500 tokens of context with `qwen3-vl:4b-instruct`), and small models aren't good at comparing, so watch how it does.
+
+In the settings, *Check at every new layer* replaces the time between checks. A layer that takes long is still checked every 10 minutes.
 
 For your own automations there is a *Print watcher* switch, a *Print watcher status* sensor and an image with the last photo.
 
