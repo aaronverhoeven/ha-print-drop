@@ -20,7 +20,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Add the switch."""
-    async_add_entities([WatcherSwitch(entry.runtime_data)])
+    async_add_entities(
+        [WatcherSwitch(entry.runtime_data), CompareSwitch(entry.runtime_data)]
+    )
 
 
 class WatcherSwitch(SwitchEntity):
@@ -65,3 +67,41 @@ class WatcherSwitch(SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the watcher off."""
         await self._async_set(False)
+
+
+class CompareSwitch(SwitchEntity):
+    """Sends earlier photos along with the current one."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "compare"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: PrinterCoordinator) -> None:
+        """Initialize the switch."""
+        self._coordinator = coordinator
+        self._shown = coordinator.watcher.compare
+        self._attr_unique_id = f"{coordinator.serial}_compare"
+        self._attr_device_info = coordinator.device_info
+
+    async def async_added_to_hass(self) -> None:
+        """Follow changes made on the page."""
+        self.async_on_remove(self._coordinator.async_add_listener(self._changed))
+
+    def _changed(self) -> None:
+        if self._shown != self.is_on:
+            self._shown = self.is_on
+            self.async_write_ha_state()
+
+    @property
+    def is_on(self) -> bool:
+        """Tell if earlier photos are sent along."""
+        return self._coordinator.watcher.compare
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Send earlier photos along."""
+        await self._coordinator.watcher.async_set_compare(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Send only the current photo."""
+        await self._coordinator.watcher.async_set_compare(False)

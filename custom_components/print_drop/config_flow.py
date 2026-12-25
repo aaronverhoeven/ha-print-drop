@@ -23,6 +23,7 @@ from .const import (
     CONF_ACCESS_CODE,
     CONF_AI_ENTITY,
     CONF_CAMERA,
+    CONF_COMPARE,
     CONF_INTERVAL,
     CONF_LIGHT,
     CONF_NOTIFY,
@@ -198,6 +199,7 @@ class WatcherOptionsFlow(OptionsFlow):
             data[CONF_WATCH] = bool(
                 options.get(CONF_WATCH) and user_input.get(CONF_AI_ENTITY)
             )
+            data[CONF_COMPARE] = bool(options.get(CONF_COMPARE))
             return self.async_create_entry(data=data)
 
         phones = sorted(

@@ -695,6 +695,17 @@ class PrintDropPanel extends HTMLElement {
     );
   }
 
+  async _compare(enabled) {
+    this._error = null;
+    try {
+      await this._call("compare", { printer: this._printer.id, enabled });
+    } catch (err) {
+      this._error = err.message;
+    }
+    this._signatures.watcher = null;
+    this._render();
+  }
+
   async _watch(enabled) {
     this._error = null;
     try {
@@ -744,6 +755,17 @@ class PrintDropPanel extends HTMLElement {
         })
       ),
       h("p", { class: "quiet" }, about),
+      h(
+        "label",
+        { class: "check" },
+        h("input", {
+          id: "compare",
+          type: "checkbox",
+          checked: watcher.compare,
+          onchange: (e) => this._compare(e.target.checked),
+        }),
+        "Compare with earlier layers"
+      ),
       watcher.missing ? h("div", { class: "note" }, watcher.missing) : null,
       watcher.enabled && !watcher.missing && !watcher.notifies
         ? h("div", { class: "note" }, "Nobody is notified yet. Choose a phone in the settings.")

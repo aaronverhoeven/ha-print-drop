@@ -110,6 +110,8 @@ class PrinterCoordinator:
         self.print_number = 0
         self.photo_entity: str | None = None
         self.async_photo_taken: Callable[[], None] = lambda: None
+        self.earlier_entities: list[str] = []
+        self._earlier_listeners: list[Callable[[], None]] = []
         self.watcher = PrintWatcher(hass, self)
         self._last_print: str | None = None
         self._staging = staging
@@ -236,6 +238,18 @@ class PrinterCoordinator:
     def light(self) -> bool | None:
         """Tell if the chamber light is on."""
         return light_on(self._state)
+
+    @callback
+    def async_add_earlier(self, entity_id: str, changed: Callable[[], None]) -> None:
+        """Register an entity that shows one of the earlier photos."""
+        self.earlier_entities = sorted([*self.earlier_entities, entity_id])
+        self._earlier_listeners.append(changed)
+
+    @callback
+    def async_earlier_changed(self) -> None:
+        """Tell those entities that there are other photos to show."""
+        for changed in self._earlier_listeners:
+            changed()
 
     @callback
     def snapshot(self) -> dict[str, Any]:

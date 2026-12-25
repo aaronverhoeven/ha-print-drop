@@ -59,6 +59,7 @@ CONF_INTERVAL: Final = "interval"
 CONF_REACTION: Final = "reaction"
 CONF_NOTIFY: Final = "notify"
 CONF_LIGHT: Final = "light"
+CONF_COMPARE: Final = "compare"
 DEFAULT_INTERVAL: Final = 60
 REACTION_NOTIFY: Final = "notify"
 REACTION_PAUSE: Final = "pause"
