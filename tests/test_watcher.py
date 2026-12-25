@@ -232,7 +232,9 @@ async def test_light_is_on_only_while_watching(hass, fake, entry, world, monkeyp
 
 
 async def test_switch_and_settings(hass, fake, entry, world):
-    switch = next(iter(hass.states.async_entity_ids("switch")))
+    switch = next(
+        e for e in hass.states.async_entity_ids("switch") if e.endswith("watcher")
+    )
     assert hass.states.get(switch).state == "on"
     await hass.services.async_call(
         "switch", "turn_off", {"entity_id": switch}, blocking=True
@@ -254,3 +256,53 @@ async def test_switch_and_settings(hass, fake, entry, world):
         await hass.services.async_call(
             "switch", "turn_on", {"entity_id": switch}, blocking=True
         )
+
+
+def attached(asked):
+    """List the pictures that went with one question."""
+    return [a["media_content_id"] for a in asked["attachments"]]
+
+
+async def test_compare_sends_earlier_layers(hass, fake, entry, world):
+    change(hass, entry, compare=True)
+    printer = entry.runtime_data
+    for layer in (1, 5, 10, 15):
+        fake.report(**PRINTING | {"layer_num": layer})
+        await until(lambda layer=layer: printer.snapshot()["layer"] == layer)
+        count = len(world.asked)
+        await until(lambda count=count: len(world.asked) >= count + 2)
+    asked = world.asked[-1]
+    assert attached(asked) == [
+        f"media-source://image/{entity}"
+        for entity in (*printer.earlier_entities, printer.photo_entity)
+    ]
+    assert (
+        "photo 1 at layer 5, photo 2 at layer 10, photo 3 at layer 15"
+        in (asked["instructions"])
+    )
+
+
+async def test_compare_is_off_until_chosen(hass, fake, entry, world):
+    printer = entry.runtime_data
+    for layer in (1, 10):
+        fake.report(**PRINTING | {"layer_num": layer})
+        await until(lambda layer=layer: printer.snapshot()["layer"] == layer)
+        count = len(world.asked)
+        await until(lambda count=count: len(world.asked) >= count + 2)
+    assert len(world.asked[-1]["attachments"]) == 1
+
+
+async def test_saving_settings_keeps_compare(hass, fake, entry, world):
+    change(hass, entry, compare=True)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {
+            "ai_entity": "ai_task.test",
+            "interval": 30,
+            "reaction": "pause",
+            "notify": [],
+            "light": False,
+        },
+    )
+    assert entry.options["compare"] is True

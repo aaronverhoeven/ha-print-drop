@@ -97,11 +97,20 @@
     "switch": {
       "watcher": {
         "name": "Print watcher"
+      },
+      "compare": {
+        "name": "Print watcher compares layers"
       }
     },
     "image": {
       "photo": {
         "name": "Print watcher photo"
+      },
+      "earlier_1": {
+        "name": "Print watcher earlier photo 1"
+      },
+      "earlier_2": {
+        "name": "Print watcher earlier photo 2"
       }
     }
   },
