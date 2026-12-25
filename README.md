@@ -31,6 +31,16 @@ It is written for the P1S. Other models use the same protocol, but nobody has tr
 
 The camera picture comes from the [Bambu Lab integration](https://github.com/greghesp/ha-bambulab), or from any other camera that you choose in the watcher's settings.
 
+## Dashboard card
+
+Everything on the Print Drop page also works as a card. Edit a dashboard, select *Add card* and choose *Print Drop*, or add it as YAML:
+
+```yaml
+type: custom:print-drop-card
+```
+
+Like the page, it only works for administrators. Reload the browser or app once after installing or updating.
+
 ## Print watcher
 
 The watcher works with any Home Assistant [AI Task](https://www.home-assistant.io/integrations/ai_task/) entity that can read images, such as a local model in Ollama or an online service.

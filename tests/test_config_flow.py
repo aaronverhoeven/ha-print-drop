@@ -29,6 +29,9 @@ async def test_add_printer(hass, fake, cache):
     assert entry.unique_id == SERIAL
     await until(lambda: entry.runtime_data.snapshot()["connected"])
     assert "print-drop" in hass.data["frontend_panels"]
+    # The dashboard card is in the same file, so every page loads it.
+    urls = hass.data["frontend_extra_module_url"].urls
+    assert any("/print-drop-panel.js?v=" in url for url in urls)
     result = await start(hass, INPUT)
     assert result["reason"] == "already_configured"
     await hass.async_block_till_done()
