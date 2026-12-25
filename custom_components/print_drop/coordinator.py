@@ -32,21 +32,46 @@ from .errors import PrintDropError
 from .printer import (
     PrinterFiles,
     PrinterLink,
+    build_control,
     build_print_command,
     create_ssl_context,
     developer_mode,
     external_spool,
+    light_on,
     loaded_trays,
     merge_status,
     reply_error,
 )
 from .project import EXTERNAL_SPOOL, Plate, clean_filename, match_filaments, same_type
 from .staging import StagedFile, Staging
+from .watcher import PrintWatcher
 
 _LOGGER = logging.getLogger(__name__)
 
 _REPLY_TIMEOUT = 15
 _START_TIMEOUT = 30
+
+# What the printer does before and between printing, by its own number.
+STAGES = {
+    1: "Leveling the bed",
+    2: "Heating the bed",
+    3: "Measuring vibration",
+    4: "Changing filament",
+    7: "Heating the nozzle",
+    8: "Calibrating extrusion",
+    9: "Scanning the bed",
+    13: "Homing",
+    14: "Cleaning the nozzle",
+    19: "Calibrating flow",
+    22: "Unloading filament",
+    24: "Loading filament",
+}
+_VERBS = {
+    "pause": "pause",
+    "resume": "resume",
+    "stop": "stop",
+    "speed": "change speed",
+}
 
 type PrintDropConfigEntry = ConfigEntry[PrinterCoordinator]
 
@@ -81,6 +106,12 @@ class PrinterCoordinator:
         self.model, self.model_id = MODELS.get(self.serial[:3], ("printer", None))
         self.job: Job | None = None
         self.connected = False
+        # Counts prints, so that nothing meant for one print reaches the next.
+        self.print_number = 0
+        self.photo_entity: str | None = None
+        self.async_photo_taken: Callable[[], None] = lambda: None
+        self.watcher = PrintWatcher(hass, self)
+        self._last_print: str | None = None
         self._staging = staging
         self._state: dict[str, Any] = {}
         self._listeners: set[CALLBACK_TYPE] = set()
@@ -109,11 +140,13 @@ class PrinterCoordinator:
                 self._on_connection, c, r
             ),
         )
+        self.watcher.async_start()
         await self.hass.async_add_executor_job(self._link.start)
 
     async def async_stop(self) -> None:
         """Stop any transfer and disconnect."""
         self._cancel.set()
+        self.watcher.async_stop()
         if self._link:
             await self.hass.async_add_executor_job(self._link.stop)
             self._link = None
@@ -138,7 +171,8 @@ class PrinterCoordinator:
         return lambda: self._listeners.discard(listener)
 
     @callback
-    def _notify(self) -> None:
+    def async_notify(self) -> None:
+        """Tell everyone that something changed."""
         for listener in list(self._listeners):
             listener()
 
@@ -154,7 +188,7 @@ class PrinterCoordinator:
             self._state = {}
         if connected != self.connected:
             self.connected = connected
-            self._notify()
+            self.async_notify()
 
     @callback
     def _on_report(self, report: dict[str, Any]) -> None:
@@ -165,12 +199,43 @@ class PrinterCoordinator:
                 waiting.set_result(report)
             return
         merge_status(self._state, report)
-        self._notify()
+        self._count_prints()
+        self.async_notify()
+
+    @callback
+    def _count_prints(self) -> None:
+        state = self._state.get("gcode_state")
+        if state in READY_STATES:
+            self._last_print = None
+        elif state in ACTIVE_STATES:
+            # A lost connection in between doesn't make it another print.
+            current = str(self._state.get("subtask_name") or "")
+            if self._last_print is None or self._last_print != current:
+                self._last_print = current
+                self.print_number += 1
 
     @property
     def print_state(self) -> str | None:
         """Return the printer's own word for what it is doing."""
         return self._state.get("gcode_state") if self.connected else None
+
+    @property
+    def is_laying_plastic(self) -> bool:
+        """Tell if there is a print on the plate that can go wrong right now."""
+        try:
+            layer = int(self._state.get("layer_num") or 0)
+        except TypeError, ValueError:
+            layer = 0
+        return (
+            self.print_state == "RUNNING"
+            and layer >= 1
+            and self._state.get("stg_cur") in (None, 0, -1, 255)
+        )
+
+    @property
+    def light(self) -> bool | None:
+        """Tell if the chamber light is on."""
+        return light_on(self._state)
 
     @callback
     def snapshot(self) -> dict[str, Any]:
@@ -191,12 +256,20 @@ class PrinterCoordinator:
             "card": state.get("sdcard"),
             "trays": loaded_trays(state),
             "external": external_spool(state),
-            "camera": self._camera(),
+            "tray_now": _integer(_nested(state, "ams", "tray_now")),
+            "nozzle": _temperature(state, "nozzle"),
+            "bed": _temperature(state, "bed"),
+            "speed": _integer(state.get("spd_lvl")),
+            "light": self.light,
+            "stage": STAGES.get(_integer(state.get("stg_cur"))),
+            "problem": _problem(state),
+            "camera": self.watcher.camera,
+            "watcher": self.watcher.snapshot(),
             "job": {**asdict(self.job), "busy": self.job.busy} if self.job else None,
         }
 
-    @callback
-    def _camera(self) -> str | None:
+    @property
+    def camera(self) -> str | None:
         """Find this printer's camera from the ha-bambulab integration, if any."""
         devices = dr.async_get(self.hass).async_get_devices(
             identifiers={("bambu_lab", self.serial)}
@@ -221,6 +294,53 @@ class PrinterCoordinator:
         if not plate.model_id or not self.model_id or plate.model_id == self.model_id:
             return None
         return MODEL_NAMES.get(plate.model_id, "a different printer")
+
+    # Controls
+
+    async def async_control(self, action: str, value: Any = None) -> None:
+        """Pause, resume or stop the print, or change its speed or the light."""
+        if not self.connected or not self._state or self._link is None:
+            raise PrintDropError("offline", "The printer isn't connected.")
+        if developer_mode(self._state) is False:
+            raise PrintDropError(
+                "developer_mode",
+                "The printer only takes commands from here in Developer Mode.",
+            )
+        allowed = {
+            "pause": {"RUNNING", "PREPARE"},
+            "resume": {"PAUSE"},
+            "stop": ACTIVE_STATES,
+            "speed": {"RUNNING", "PAUSE"},
+        }
+        if action in allowed and self.print_state not in allowed[action]:
+            raise PrintDropError(
+                "wrong_state", f"The printer can't {_VERBS[action]} right now."
+            )
+        link = self._link
+        await self.hass.async_add_executor_job(
+            link.publish, build_control(action, value, link.next_sequence())
+        )
+
+    async def async_control_and_wait(self, action: str, seconds: float) -> bool:
+        """Pause or stop the print and tell if the printer did it."""
+        wanted = {"PAUSE"} if action == "pause" else READY_STATES
+        reached = asyncio.Event()
+
+        @callback
+        def watch() -> None:
+            if self.print_state in wanted:
+                reached.set()
+
+        remove = self.async_add_listener(watch)
+        try:
+            await self.async_control(action)
+            async with asyncio.timeout(seconds):
+                await reached.wait()
+        except TimeoutError:
+            return False
+        finally:
+            remove()
+        return True
 
     # Files on the printer
 
@@ -307,7 +427,7 @@ class PrinterCoordinator:
             }
         self._cancel = threading.Event()
         job = self.job = Job("sending", file.name)
-        self._notify()
+        self.async_notify()
         file.in_use += 1
         return self.entry.async_create_background_task(
             self.hass,
@@ -397,7 +517,7 @@ class PrinterCoordinator:
                 job.phase = "sent"
             else:
                 job.phase = "starting"
-                self._notify()
+                self.async_notify()
                 job.phase = await self._async_print(path, command)
         except PrintDropError as err:
             job.phase = "cancelled" if err.code == "cancelled" else "failed"
@@ -412,7 +532,7 @@ class PrinterCoordinator:
             job.error, job.code = "Something went wrong. Check the logs.", "unknown"
         finally:
             file.in_use -= 1
-            self._notify()
+            self.async_notify()
         return job
 
     async def _async_send(
@@ -431,7 +551,7 @@ class PrinterCoordinator:
         @callback
         def show(percent: int) -> None:
             job.percent = percent
-            self._notify()
+            self.async_notify()
 
         last = 0
 
@@ -488,6 +608,37 @@ class PrinterCoordinator:
             self._replies.pop(sequence, None)
         # Never send the command twice: the first one may still be on its way.
         return "printing" if started.is_set() else "unconfirmed"
+
+
+def _nested(state: dict[str, Any], *keys: str) -> Any:
+    value: Any = state
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def _integer(value: Any) -> int | None:
+    try:
+        return int(value)
+    except TypeError, ValueError:
+        return None
+
+
+def _temperature(state: dict[str, Any], part: str) -> list[int | None]:
+    """Return the current and target temperature in °C."""
+    return [
+        round(value) if isinstance(value, (int, float)) else None
+        for value in (state.get(f"{part}_temper"), state.get(f"{part}_target_temper"))
+    ]
+
+
+def _problem(state: dict[str, Any]) -> str | None:
+    """Return the printer's error code the way its screen shows it."""
+    code = _integer(state.get("print_error"))
+    if not code or code < 0:
+        return None
+    text = f"{code:08X}"
+    return f"{text[:4]}-{text[4:]}"
 
 
 def _check_path(path: str) -> None:

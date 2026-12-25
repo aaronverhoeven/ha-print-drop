@@ -455,6 +455,40 @@ def build_print_command(
     }
 
 
+def light_on(state: dict[str, Any]) -> bool | None:
+    """Tell if the chamber light is on. None when the printer has none."""
+    for light in state.get("lights_report") or []:
+        if isinstance(light, dict) and light.get("node") == "chamber_light":
+            return light.get("mode") != "off"
+    return None
+
+
+def build_control(action: str, value: Any, sequence_id: str) -> dict[str, Any]:
+    """Build the MQTT message for a control on the page."""
+    if action == "light":
+        return {
+            "system": {
+                "sequence_id": sequence_id,
+                "command": "ledctrl",
+                "led_node": "chamber_light",
+                "led_mode": "on" if value else "off",
+                "led_on_time": 500,
+                "led_off_time": 500,
+                "loop_times": 0,
+                "interval_time": 0,
+            }
+        }
+    if action == "speed":
+        return {
+            "print": {
+                "sequence_id": sequence_id,
+                "command": "print_speed",
+                "param": str(value),
+            }
+        }
+    return {"print": {"sequence_id": sequence_id, "command": action}}
+
+
 def reply_error(reply: dict[str, Any]) -> PrintDropError | None:
     """Return why the printer turned down a command, or None if it accepted it."""
     result = str(reply.get("result", "")).lower()

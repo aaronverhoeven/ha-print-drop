@@ -22,7 +22,7 @@ from .http import UploadView
 from .services import async_register_services
 from .staging import Staging
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.IMAGE, Platform.SENSOR, Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _PANEL_FILE = Path(__file__).parent / "frontend" / "print-drop-panel.js"
@@ -68,11 +68,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: PrintDropConfigEntry) ->
             module_url=f"{STATIC_URL}/{_PANEL_FILE.name}?v={digest}",
             require_admin=True,
         )
+    entry.async_on_unload(entry.add_update_listener(_async_options_changed))
     # The entry only counts as loaded once this function has returned.
     entry.async_on_state_change(
         lambda: async_dispatcher_send(hass, websocket.SIGNAL_PRINTERS)
     )
     return True
+
+
+async def _async_options_changed(
+    hass: HomeAssistant, entry: PrintDropConfigEntry
+) -> None:
+    """Show and apply new watcher settings. Nothing needs to be reloaded."""
+    entry.runtime_data.async_notify()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PrintDropConfigEntry) -> bool:

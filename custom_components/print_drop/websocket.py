@@ -33,6 +33,9 @@ def async_register(hass: HomeAssistant) -> None:
         ws_plan,
         ws_send,
         ws_cancel,
+        ws_control,
+        ws_watch,
+        ws_test_alert,
         ws_discard,
     ):
         websocket_api.async_register_command(hass, command)
@@ -207,6 +210,53 @@ async def ws_send(hass: HomeAssistant, msg: dict[str, Any]) -> Any:
 async def ws_cancel(hass: HomeAssistant, msg: dict[str, Any]) -> Any:
     """Stop sending."""
     _printer(hass, msg).async_cancel()
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/control",
+        vol.Required("printer"): str,
+        vol.Required("action"): vol.In(["pause", "resume", "stop", "speed", "light"]),
+        vol.Optional("value"): vol.Any(bool, vol.In([1, 2, 3, 4])),
+    }
+)
+@websocket_api.async_response
+@_command
+async def ws_control(hass: HomeAssistant, msg: dict[str, Any]) -> Any:
+    """Control the running print or the light."""
+    action, value = msg["action"], msg.get("value")
+    if (action == "speed" and (isinstance(value, bool) or value is None)) or (
+        action == "light" and not isinstance(value, bool)
+    ):
+        raise PrintDropError("bad_value", "That setting isn't possible.")
+    await _printer(hass, msg).async_control(action, value)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/watch",
+        vol.Required("printer"): str,
+        vol.Required("enabled"): bool,
+    }
+)
+@websocket_api.async_response
+@_command
+async def ws_watch(hass: HomeAssistant, msg: dict[str, Any]) -> Any:
+    """Turn the print watcher on or off."""
+    await _printer(hass, msg).watcher.async_enable(msg["enabled"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/test_alert", vol.Required("printer"): str}
+)
+@websocket_api.async_response
+@_command
+async def ws_test_alert(hass: HomeAssistant, msg: dict[str, Any]) -> Any:
+    """Send a test notification."""
+    await _printer(hass, msg).watcher.async_test_notification()
 
 
 @websocket_api.require_admin

@@ -1,6 +1,7 @@
 {
   "domain": "print_drop",
   "name": "Print Drop for Bambu Lab",
+  "after_dependencies": ["ai_task", "camera"],
   "categories": ["computers_network.printers"],
   "codeowners": ["@aaronverhoeven"],
   "config_flow": true,
@@ -11,5 +12,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/aaronverhoeven/ha-print-drop/issues",
   "requirements": ["paho-mqtt>=2.1.0"],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

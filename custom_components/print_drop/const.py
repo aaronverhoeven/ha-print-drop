@@ -50,3 +50,16 @@ SDCARD_URL_MODELS: Final = {
 # gcode_state values in which the printer accepts a new job.
 READY_STATES: Final = {"IDLE", "FINISH", "FAILED"}
 ACTIVE_STATES: Final = {"PREPARE", "SLICING", "RUNNING", "PAUSE"}
+
+# Print watcher settings, in the entry's options.
+CONF_WATCH: Final = "watch"
+CONF_AI_ENTITY: Final = "ai_entity"
+CONF_CAMERA: Final = "camera"
+CONF_INTERVAL: Final = "interval"
+CONF_REACTION: Final = "reaction"
+CONF_NOTIFY: Final = "notify"
+CONF_LIGHT: Final = "light"
+DEFAULT_INTERVAL: Final = 60
+REACTION_NOTIFY: Final = "notify"
+REACTION_PAUSE: Final = "pause"
+REACTION_STOP: Final = "stop"

@@ -24,6 +24,10 @@ async def async_get_config_entry_diagnostics(
         "slots": [
             {"slot": tray["slot"], "type": tray["type"]} for tray in state["trays"]
         ],
+        "watcher": {
+            key: state["watcher"][key]
+            for key in ("enabled", "watching", "interval", "reaction", "notifies")
+        },
         "last_transfer": {
             key: state["job"][key] for key in ("phase", "percent", "code")
         }

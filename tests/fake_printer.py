@@ -108,6 +108,13 @@ class FakePrinter:
                     }
                 ],
             },
+            "nozzle_temper": 25.4,
+            "nozzle_target_temper": 0,
+            "bed_temper": 24.0,
+            "bed_target_temper": 0,
+            "spd_lvl": 2,
+            "stg_cur": 0,
+            "lights_report": [{"node": "chamber_light", "mode": "off"}],
             "vt_tray": {"id": "254", "tray_type": "", "tray_color": "00000000"},
         }
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -223,9 +230,12 @@ class FakePrinter:
             self.report(**self.state)
             return
         self.commands.append(message)
-        command = message["print"]
         if not self.replies:
             return
+        if "project_file" not in json.dumps(message):
+            self._control(message)
+            return
+        command = message["print"]
         reply = {k: command[k] for k in ("sequence_id", "command")}
         if self.state["fun"] == DEVELOPER_OFF:
             reply |= {
@@ -250,6 +260,21 @@ class FakePrinter:
                 total_layer_num=120,
                 mc_remaining_time=95,
             )
+
+    def _control(self, message):
+        """Do what the buttons on the page ask for."""
+        command = next(iter(message.values()))
+        match command["command"]:
+            case "ledctrl":
+                light = {"node": command["led_node"], "mode": command["led_mode"]}
+                change = {"lights_report": [light]}
+            case "print_speed":
+                change = {"spd_lvl": int(command["param"])}
+            case name:
+                states = {"pause": "PAUSE", "resume": "RUNNING", "stop": "FAILED"}
+                change = {"gcode_state": states[name]}
+        self.state |= change
+        self.report(**change)
 
     # FTPS
 

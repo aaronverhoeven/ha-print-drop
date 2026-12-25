@@ -9,16 +9,33 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_HOST
+from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
     CONF_ACCESS_CODE,
+    CONF_AI_ENTITY,
+    CONF_CAMERA,
+    CONF_INTERVAL,
+    CONF_LIGHT,
+    CONF_NOTIFY,
+    CONF_REACTION,
     CONF_SERIAL,
     CONF_VERIFY_CERT,
+    CONF_WATCH,
+    DEFAULT_INTERVAL,
     DOMAIN,
     MODELS,
+    REACTION_NOTIFY,
+    REACTION_PAUSE,
+    REACTION_STOP,
 )
 from .errors import CannotConnect, CertificateError, InvalidAuth, PrintDropError
 from .printer import PrinterFiles, check_link, create_ssl_context, read_serial
@@ -48,6 +65,12 @@ class PrintDropConfigFlow(ConfigFlow, domain=DOMAIN):
     """Ask for the address and access code. The serial number is read for the user."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the print watcher's settings."""
+        return WatcherOptionsFlow()
 
     async def _async_try(
         self, data: Mapping[str, Any], expected: str | None = None
@@ -158,4 +181,83 @@ class PrintDropConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({vol.Required(CONF_ACCESS_CODE): _PASSWORD}),
             description_placeholders={"name": entry.title},
             errors=errors,
+        )
+
+
+class WatcherOptionsFlow(OptionsFlow):
+    """Settings of the print watcher."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask who looks, how often, and what to do about a failed print."""
+        options = self.config_entry.options
+        if user_input is not None:
+            data = {**user_input, CONF_INTERVAL: int(user_input[CONF_INTERVAL])}
+            # The switch lives elsewhere. Without an AI there is nothing to switch on.
+            data[CONF_WATCH] = bool(
+                options.get(CONF_WATCH) and user_input.get(CONF_AI_ENTITY)
+            )
+            return self.async_create_entry(data=data)
+
+        phones = sorted(
+            service
+            for service in self.hass.services.async_services_for_domain("notify")
+            if service.startswith("mobile_app_")
+        )
+        chosen = options.get(CONF_NOTIFY, [])
+
+        def suggested(key: str) -> dict[str, Any]:
+            return {"suggested_value": options.get(key)}
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        CONF_AI_ENTITY, description=suggested(CONF_AI_ENTITY)
+                    ): selector.EntitySelector(
+                        selector.EntitySelectorConfig(domain="ai_task")
+                    ),
+                    vol.Optional(
+                        CONF_CAMERA, description=suggested(CONF_CAMERA)
+                    ): selector.EntitySelector(
+                        selector.EntitySelectorConfig(domain="camera")
+                    ),
+                    vol.Required(
+                        CONF_INTERVAL,
+                        default=options.get(CONF_INTERVAL, DEFAULT_INTERVAL),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=30, max=900, step=10, unit_of_measurement="s"
+                        )
+                    ),
+                    vol.Required(
+                        CONF_REACTION,
+                        default=options.get(CONF_REACTION, REACTION_PAUSE),
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[REACTION_PAUSE, REACTION_STOP, REACTION_NOTIFY],
+                            translation_key="reaction",
+                        )
+                    ),
+                    vol.Optional(CONF_NOTIFY, default=chosen): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                selector.SelectOptionDict(
+                                    value=phone,
+                                    label=phone.removeprefix("mobile_app_")
+                                    .replace("_", " ")
+                                    .title(),
+                                )
+                                for phone in sorted({*phones, *chosen})
+                            ],
+                            multiple=True,
+                        )
+                    ),
+                    vol.Required(
+                        CONF_LIGHT, default=options.get(CONF_LIGHT, True)
+                    ): bool,
+                }
+            ),
         )

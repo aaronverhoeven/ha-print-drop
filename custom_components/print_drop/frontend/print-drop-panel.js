@@ -16,6 +16,18 @@ const OPTIONS = [
   ["flow_cali", "Flow calibration", false],
   ["timelapse", "Record a timelapse", false],
 ];
+const SPEEDS = [
+  [1, "Silent"],
+  [2, "Standard"],
+  [3, "Sport"],
+  [4, "Ludicrous"],
+];
+const REACTIONS = {
+  pause: "pauses the print",
+  stop: "stops the print",
+  notify: "leaves the print running",
+};
+const VERDICTS = { ok: "Looks good", unsure: "Can't tell from this photo", failed: "Looks like it failed" };
 const ICONS = {
   file: "M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20M12,19L8,15H10.5V12H13.5V15H16L12,19Z",
   close: "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z",
@@ -95,6 +107,12 @@ details[open] summary::before { content: "▾"; }
 .note.error { background: color-mix(in srgb, var(--error-color, #db4437) 14%, transparent); }
 .note.good { background: color-mix(in srgb, var(--success-color, #43a047) 16%, transparent); }
 .camera { display: block; width: 100%; border-radius: 8px; margin: 8px 0; background: #0002; min-height: 120px; }
+.live { cursor: pointer; padding: 0; border: 0; width: 100%; background: none; display: block; }
+.temps { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; }
+.spools { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
+.spools .swatch { width: 18px; height: 18px; }
+.spools .row { gap: 6px; }
+.spools .now { color: var(--primary-text-color); font-weight: 500; }
 .files > div { padding: 10px 0; border-top: 1px solid var(--divider-color, #e0e0e0); flex-wrap: wrap; }
 .files > div:first-child { border-top: 0; }
 .files .grow { flex-basis: 180px; overflow-wrap: anywhere; }
@@ -167,7 +185,7 @@ class PrintDropPanel extends HTMLElement {
   connectedCallback() {
     if (!this._sections) this._build();
     this._subscribe();
-    this._timer = setInterval(() => this._refreshCamera(), 10000);
+    this._timer = setInterval(() => this._refreshCamera(), 5000);
   }
 
   disconnectedCallback() {
@@ -404,7 +422,7 @@ class PrintDropPanel extends HTMLElement {
     this._menu.hass = this._hass;
     this._menu.narrow = this._narrow;
     this._sections = Object.fromEntries(
-      ["printer", "error", "job", "work", "files"].map((name) => [name, h("section", { hidden: true })])
+      ["printer", "error", "controls", "watcher", "job", "work", "files"].map((name) => [name, h("section", { hidden: true })])
     );
     this._input = h("input", {
       type: "file",
@@ -448,7 +466,7 @@ class PrintDropPanel extends HTMLElement {
       "printer",
       [
         this._printers?.map((p) => [p.id, p.name]),
-        printer && { ...printer, trays: 0, external: 0, job: 0, camera: 0 },
+        printer && { ...printer, external: 0, job: 0, camera: 0, watcher: 0, light: 0, speed: 0 },
       ],
       () => this._drawPrinter(printer)
     );
@@ -461,6 +479,28 @@ class PrintDropPanel extends HTMLElement {
             h("button", { class: "icon", "aria-label": "Dismiss", onclick: () => this._dismiss() }, icon("close"))
           )
         : null
+    );
+    this._section(
+      "controls",
+      printer && [
+        printer.id,
+        printer.connected,
+        printer.developer_mode,
+        printer.state,
+        printer.speed,
+        printer.light,
+        printer.camera,
+        !!this._cameraUrl(printer),
+        !!this._file,
+        this._confirmStop,
+        this._controlling,
+      ],
+      () => this._drawControls(printer)
+    );
+    this._section(
+      "watcher",
+      printer && [printer.id, printer.connected, printer.watcher, this._testing],
+      () => this._drawWatcher(printer)
     );
     this._section("job", [job, !!this._file, !!this._sent, this._hideJob, BUSY.includes(printer?.state)], () => this._drawJob(job));
     this._section(
@@ -511,7 +551,7 @@ class PrintDropPanel extends HTMLElement {
         "div",
         { class: "row between" },
         h("h2", {}, printer.name),
-        h("span", { class: "quiet" }, printer.connected ? STATES[printer.state] || "Connected" : "Not connected")
+        h("span", { class: "quiet" }, printer.connected ? (active && printer.stage) || STATES[printer.state] || "Connected" : "Not connected")
       ),
       active
         ? [
@@ -520,6 +560,33 @@ class PrintDropPanel extends HTMLElement {
             printer.current ? h("p", { class: "quiet" }, printer.current) : null,
           ]
         : null,
+      printer.connected
+        ? h(
+            "div",
+            { class: "temps quiet" },
+            [["Nozzle", printer.nozzle], ["Bed", printer.bed]].map(([name, [now, target]]) =>
+              now === null ? null : h("span", {}, `${name} ${now}${target ? ` of ${target}` : ""} °C`)
+            )
+          )
+        : null,
+      printer.connected && printer.trays.length
+        ? h(
+            "div",
+            { class: "spools quiet" },
+            printer.trays.map((tray) => {
+              const now = active && tray.slot === printer.tray_now;
+              return h(
+                "span",
+                { class: now ? "row now" : "row", title: now ? "In use" : "" },
+                h("span", { class: "swatch", style: `background:${tray.color}` }),
+                `${tray.label} ${tray.type}`
+              );
+            })
+          )
+        : null,
+      printer.connected && printer.problem
+        ? h("div", { class: "note error" }, `The printer reports error ${printer.problem}. Its screen says what to do.`)
+        : null,
       printer.connected && printer.card === false
         ? h("div", { class: "note" }, "There is no SD card in the printer.")
         : null,
@@ -527,14 +594,186 @@ class PrintDropPanel extends HTMLElement {
         ? h(
             "div",
             { class: "note" },
-            "Developer Mode is off, so the printer won't start prints from here. You can still send files and start them on its screen."
+            "Developer Mode is off, so the printer won't start or control prints from here. You can still send files and start them on its screen."
           )
         : null
     );
   }
 
+  async _control(action, value) {
+    this._confirmStop = false;
+    this._controlling = true;
+    this._error = null;
+    this._render();
+    try {
+      await this._call("control", { printer: this._printer.id, action, ...(value === undefined ? {} : { value }) });
+    } catch (err) {
+      this._error = err.message;
+    }
+    // The printer needs a moment to report the change.
+    setTimeout(() => {
+      this._controlling = false;
+      this._signatures.controls = null; // put back a choice that the printer didn't take
+      this._render();
+    }, 1500);
+  }
+
+  _askStop() {
+    if (this._confirmStop) {
+      this._control("stop");
+      return;
+    }
+    this._confirmStop = true;
+    clearTimeout(this._stopTimer);
+    this._stopTimer = setTimeout(() => {
+      this._confirmStop = false;
+      this._render();
+    }, 5000);
+    this._render();
+  }
+
+  _drawControls(printer) {
+    if (!printer?.connected) return null;
+    // While a file is open, the picture is next to the question about the build plate.
+    const camera = this._file ? null : this._cameraUrl(printer);
+    const allowed = printer.developer_mode !== false;
+    const active = allowed && BUSY.includes(printer.state);
+    const light = allowed && printer.light !== null;
+    if (!camera && !active && !light) return null;
+    const off = !!this._controlling;
+    return h(
+      "div",
+      { class: "card" },
+      camera
+        ? h(
+            "button",
+            { class: "live", "aria-label": "Open the live video", onclick: () => this._openCamera(printer) },
+            h("img", { class: "camera", style: "margin:0", src: camera, alt: "The printer's camera", onerror: (e) => (e.target.hidden = true) })
+          )
+        : null,
+      active || light
+        ? h(
+            "div",
+            { class: "actions", style: camera ? "" : "margin-top:0" },
+            !active
+              ? null
+              : printer.state === "PAUSE"
+                ? h("button", { id: "resume", class: "btn main", disabled: off, onclick: () => this._control("resume") }, "Resume")
+                : h("button", { id: "pause", class: "btn main", disabled: off || printer.state === "SLICING", onclick: () => this._control("pause") }, "Pause"),
+            active
+              ? h("button", { id: "stop", class: "btn danger", disabled: off, onclick: () => this._askStop() }, this._confirmStop ? "Tap again to stop" : "Stop")
+              : null,
+            light
+              ? h("button", { id: "light", class: "btn", disabled: off, onclick: () => this._control("light", !printer.light) }, printer.light ? "Light off" : "Light on")
+              : null
+          )
+        : null,
+      active && printer.speed && ["RUNNING", "PAUSE"].includes(printer.state)
+        ? h(
+            "div",
+            { class: "row", style: "margin-top:12px" },
+            h("label", { class: "grow", for: "speed" }, "Speed"),
+            h(
+              "select",
+              { id: "speed", disabled: off, onchange: (e) => this._control("speed", Number(e.target.value)) },
+              SPEEDS.map(([value, name]) => h("option", { value, selected: value === printer.speed }, name))
+            )
+          )
+        : null
+    );
+  }
+
+  _openCamera(printer) {
+    this.dispatchEvent(
+      new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: printer.camera } })
+    );
+  }
+
+  async _watch(enabled) {
+    this._error = null;
+    try {
+      await this._call("watch", { printer: this._printer.id, enabled });
+    } catch (err) {
+      this._error = err.message;
+    }
+    this._signatures.watcher = null;
+    this._render();
+  }
+
+  async _testAlert() {
+    this._testing = true;
+    this._error = null;
+    this._render();
+    try {
+      await this._call("test_alert", { printer: this._printer.id });
+    } catch (err) {
+      this._error = err.message;
+    }
+    this._testing = false;
+    this._render();
+  }
+
+  _drawWatcher(printer) {
+    if (!printer) return null;
+    const watcher = printer.watcher;
+    const last = watcher.last;
+    const every = watcher.interval < 60 ? `${watcher.interval} seconds` : watcher.interval === 60 ? "minute" : `${+(watcher.interval / 60).toFixed(1)} minutes`;
+    const does = watcher.alerts_only ? "only alerts you for the rest of this print" : REACTIONS[watcher.reaction];
+    const about = watcher.missing
+      ? "An AI can look at the camera while you print, and pause a print that failed."
+      : `Checks a photo every ${every} while printing. If the print has failed, it ${does}${watcher.notifies && !watcher.alerts_only ? " and notifies you" : ""}.`;
+    return h(
+      "div",
+      { class: "card" },
+      h(
+        "label",
+        { class: "check", style: "justify-content:space-between" },
+        h("h2", {}, "Print watcher"),
+        h("input", {
+          id: "watch",
+          type: "checkbox",
+          checked: watcher.enabled,
+          disabled: !!watcher.missing && !watcher.enabled,
+          onchange: (e) => this._watch(e.target.checked),
+        })
+      ),
+      h("p", { class: "quiet" }, about),
+      watcher.missing ? h("div", { class: "note" }, watcher.missing) : null,
+      watcher.enabled && !watcher.missing && !watcher.notifies
+        ? h("div", { class: "note" }, "Nobody is notified yet. Choose a phone in the settings.")
+        : null,
+      watcher.error
+        ? h("div", { class: "note error" }, `The checks aren't working, so nobody is watching this print. ${watcher.error}`)
+        : null,
+      last
+        ? h(
+            "div",
+            { class: `note ${{ ok: "good", failed: "error" }[last.result] || ""}` },
+            h("strong", {}, VERDICTS[last.result]),
+            ` at ${new Date(last.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. ${last.reason}`
+          )
+        : watcher.watching && !watcher.error
+          ? h("p", { class: "quiet", style: "margin-top:12px" }, "Waiting for the first check.")
+          : null,
+      h(
+        "div",
+        { class: "actions" },
+        h("button", { id: "watch-settings", class: "btn small", onclick: () => this._openSettings() }, "Settings"),
+        watcher.notifies
+          ? h("button", { id: "watch-test", class: "btn small", disabled: !!this._testing, onclick: () => this._testAlert() }, "Send a test alert")
+          : null
+      )
+    );
+  }
+
+  _openSettings() {
+    history.pushState(null, "", "/config/integrations/integration/print_drop");
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
   _switch(id) {
     this._printerId = id;
+    this._confirmStop = false;
     this._files = null;
     this._plan = null;
     this._sent = null;
@@ -816,6 +1055,8 @@ class PrintDropPanel extends HTMLElement {
 
   _refreshCamera() {
     const image = this.shadowRoot.querySelector(".camera");
+    // A slow connection gets fewer pictures instead of none.
+    if (image && !image.complete) return;
     if (!image || document.hidden || !this._printer) return;
     const url = this._cameraUrl(this._printer);
     if (url) {

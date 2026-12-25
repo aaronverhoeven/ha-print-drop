@@ -45,6 +45,27 @@
       "reauth_successful": "The new access code works."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Print watcher",
+        "description": "While a print runs, an AI looks at a photo from the camera. If three photos in a row clearly show a failed print, Print Drop reacts and notifies you. With a local AI, the photos stay at home. With an online AI, they leave your home and each check costs a little. Turn the watcher on from the Print Drop page.",
+        "data": {
+          "ai_entity": "AI",
+          "camera": "Camera",
+          "interval": "Time between checks",
+          "reaction": "When a print has failed",
+          "notify": "Notify",
+          "light": "Keep the printer's light on while watching"
+        },
+        "data_description": {
+          "ai_entity": "An AI Task entity that can read images. Add an AI integration first if the list is empty.",
+          "camera": "Leave empty to use the printer's camera from the Bambu Lab integration.",
+          "reaction": "A paused print can be resumed. A stopped print can't."
+        }
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "transfer": {
@@ -59,6 +80,28 @@
           "failed": "Failed",
           "cancelled": "Cancelled"
         }
+      },
+      "watcher": {
+        "name": "Print watcher status",
+        "state": {
+          "off": "Off",
+          "waiting": "Waiting for a print",
+          "watching": "Watching",
+          "ok": "Looks good",
+          "unsure": "Can't tell",
+          "failed": "Looks failed",
+          "error": "Can't see the print"
+        }
+      }
+    },
+    "switch": {
+      "watcher": {
+        "name": "Print watcher"
+      }
+    },
+    "image": {
+      "photo": {
+        "name": "Print watcher photo"
       }
     }
   },
@@ -91,6 +134,15 @@
           "name": "Replace",
           "description": "Replace a file with the same name on the SD card."
         }
+      }
+    }
+  },
+  "selector": {
+    "reaction": {
+      "options": {
+        "pause": "Pause it and notify me",
+        "stop": "Stop it and notify me",
+        "notify": "Only notify me"
       }
     }
   }

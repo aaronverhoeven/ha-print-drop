@@ -9,3 +9,4 @@ bluetooth-data-tools==1.29.24
 dbus-fast==5.0.22
 habluetooth==7.1.2
 home-assistant-frontend==20260930.5
+PyTurboJPEG==1.8.3

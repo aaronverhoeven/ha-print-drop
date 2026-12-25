@@ -5,7 +5,9 @@ Send sliced files to a Bambu Lab printer from Home Assistant, and start printing
 - Pick a file, check the plate preview, print time and filament, then press Print.
 - Filaments are matched to the spools in your AMS by material and color. You can change the match.
 - Files already on the printer's SD card can be printed again or deleted.
-- Everything stays on your network: no Bambu Lab account or cloud is used.
+- Follow the print with the camera, temperatures and time left. Pause, resume or stop it, and change its speed or the light.
+- An optional print watcher shows camera photos to an AI while printing, and pauses the print and alerts you when it has failed.
+- No Bambu Lab account or cloud is used. Nothing leaves your network, unless you choose an online AI for the watcher.
 
 > **Status:** tested against a simulated P1S, not yet on a real printer. Stay near the printer for your first prints.
 
@@ -13,8 +15,8 @@ Send sliced files to a Bambu Lab printer from Home Assistant, and start printing
 
 - Home Assistant 2026.10 or newer, on the same network as the printer.
 - An SD card in the printer.
-- **LAN Only Mode and Developer Mode** to start prints. Without Developer Mode the printer's firmware refuses start commands from other software. LAN Only Mode disconnects Bambu Handy and the Bambu Lab cloud.
-- **Sliced files.** Print Drop doesn't slice. In Bambu Studio, slice the plate and use *File > Export > Export plate sliced file* to get a `.gcode.3mf`. STL files and unsliced projects are refused with an explanation.
+- **LAN Only Mode and Developer Mode** to start and control prints. Without Developer Mode the printer's firmware refuses commands from other software. LAN Only Mode disconnects Bambu Handy and the Bambu Lab cloud.
+- **Sliced files.** Print Drop doesn't slice. In Bambu Studio or OrcaSlicer, slice the plate and use *File > Export > Export plate sliced file* to get a `.gcode.3mf`. STL files and unsliced projects are refused with an explanation.
 
 It is written for the P1S. Other models use the same protocol, but nobody has tried them.
 
@@ -26,6 +28,24 @@ It is written for the P1S. Other models use the same protocol, but nobody has tr
 4. Enter the IP address and access code. Both are on the printer's screen under *Settings > WLAN*. Give the printer a fixed address in your router.
 
 *Print Drop* then appears in the sidebar for administrators.
+
+The camera picture comes from the [Bambu Lab integration](https://github.com/greghesp/ha-bambulab), or from any other camera that you choose in the watcher's settings.
+
+## Print watcher
+
+The watcher works with any Home Assistant [AI Task](https://www.home-assistant.io/integrations/ai_task/) entity that can read images, such as a local model in Ollama or an online service.
+
+1. Add an AI integration to Home Assistant, with an AI task that uses a model that can read images.
+2. On the Print Drop page, open the watcher's settings and select the gear next to your printer. Choose the AI, the phones to notify, and what happens when a print fails: pause (the default), stop, or only notify.
+3. Turn on the watcher, and send yourself a test alert.
+
+From the first layer on, it checks a photo every minute. You can set 30 seconds to 15 minutes. It reacts only when three photos in a row clearly show a failure. If it isn't sure, it does nothing. If you resume a print that it paused, it only sends alerts for the rest of that print. It also tells you when its checks stop working.
+
+An AI makes mistakes. It can miss a failure or pause a good print, and small local models do so more often. It is no fire or safety protection. With an online AI, the photos go to that provider and each check costs a little.
+
+For Ollama, `qwen3-vl:4b-instruct` needs about 3.3 GB plus working memory. Set *Keep alive* to 120 seconds, or the model stays in the graphics card's memory after the print.
+
+For your own automations there is a *Print watcher* switch, a *Print watcher status* sensor and an image with the last photo.
 
 ## Automations
 
