@@ -22,6 +22,7 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_ACCESS_CODE,
     CONF_AI_ENTITY,
+    CONF_BY_LAYER,
     CONF_CAMERA,
     CONF_COMPARE,
     CONF_INTERVAL,

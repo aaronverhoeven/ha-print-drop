@@ -16,14 +16,17 @@ from homeassistant.util import dt as dt_util
 from .const import (
     ACTIVE_STATES,
     CONF_AI_ENTITY,
+    CONF_BY_LAYER,
     CONF_CAMERA,
     CONF_COMPARE,
     CONF_INTERVAL,
     CONF_LIGHT,
     CONF_NOTIFY,
     CONF_REACTION,
+    CONF_REFERENCE_EVERY,
     CONF_WATCH,
     DEFAULT_INTERVAL,
+    DEFAULT_REFERENCE_EVERY,
     PANEL_URL,
     REACTION_NOTIFY,
     REACTION_PAUSE,
@@ -51,9 +54,9 @@ _CONFIRM_TIMEOUT = 20
 # This many checks in a row without an answer means that nobody is watching.
 _MAX_MISSES = 5
 _EVENT_ACTION = "mobile_app_notification_action"
-# One earlier photo is kept from each block of this many layers: layer 1, 5, 10...
-_REFERENCE_EVERY = 5
-# How many of those go with the current photo. More don't fit a small model's context.
+# When checking by layer, the longest to go without a look. Big layers take a while.
+_LONGEST_WAIT = 600
+# How many earlier photos go with the current photo. More don't fit a small model's context.
 _REFERENCES = 2
 
 _INSTRUCTIONS = """\
@@ -158,6 +161,16 @@ class PrintWatcher:
         return bool(self._option(CONF_COMPARE, False))
 
     @property
+    def by_layer(self) -> bool:
+        """Tell if each new layer gets a check, instead of one every so often."""
+        return bool(self._option(CONF_BY_LAYER, False))
+
+    @property
+    def _reference_every(self) -> int:
+        """One earlier photo is kept from each block of this many layers."""
+        return int(self._option(CONF_REFERENCE_EVERY, DEFAULT_REFERENCE_EVERY))
+
+    @property
     def camera(self) -> str | None:
         """Return the chosen camera, or the printer's own."""
         return self._option(CONF_CAMERA) or self._printer.camera
@@ -198,6 +211,7 @@ class PrintWatcher:
         return {
             "enabled": self.enabled,
             "compare": self.compare,
+            "by_layer": self.by_layer,
             "missing": self.missing,
             "watching": self._task is not None,
             "interval": self._option(CONF_INTERVAL, DEFAULT_INTERVAL),
@@ -282,6 +296,7 @@ class PrintWatcher:
             if not self._printer.is_laying_plastic:
                 await asyncio.sleep(_POLL)
                 continue
+            layer = self._layer
             verdict = await self._async_look()
             # One odd photo must not end a good print.
             for _ in range(_CONFIRMATIONS):
@@ -298,10 +313,24 @@ class PrintWatcher:
                         "print watcher reaction",
                     )
                 )
-            interval = self._option(CONF_INTERVAL, DEFAULT_INTERVAL)
-            if self._alert_print == print_number:
-                interval = max(interval, _AFTER_ALERT)
+            await self._async_wait(print_number, layer, answered=verdict is not None)
+
+    @property
+    def _layer(self) -> int:
+        return self._printer.snapshot()["layer"] or 0
+
+    async def _async_wait(self, print_number: int, layer: int, answered: bool) -> None:
+        """Wait until the next check is due."""
+        interval = self._option(CONF_INTERVAL, DEFAULT_INTERVAL)
+        if self._alert_print == print_number:
+            await asyncio.sleep(max(interval, _AFTER_ALERT))
+        elif not self.by_layer or not answered:
+            # A check without an answer is tried again soon, not a layer later.
             await asyncio.sleep(interval)
+        else:
+            due = self.hass.loop.time() + _LONGEST_WAIT
+            while self._layer == layer and self.hass.loop.time() < due:
+                await asyncio.sleep(_POLL)
 
     async def _async_light(self, on: bool) -> None:
         try:
@@ -314,7 +343,7 @@ class PrintWatcher:
         try:
             async with asyncio.timeout(_AI_TIMEOUT):
                 await self._async_take_photo()
-                layer = self._printer.snapshot()["layer"] or 0
+                layer = self._layer
                 photo = Photo(layer, self.frame, self.frame_type)
                 verdict = await self._async_ask(layer)
         except (HomeAssistantError, TimeoutError) as err:
@@ -348,8 +377,8 @@ class PrintWatcher:
 
     def _remember(self, photo: Photo) -> None:
         """Keep the first good photo of each block of layers."""
-        block = photo.layer // _REFERENCE_EVERY
-        if self._history and self._history[-1].layer // _REFERENCE_EVERY >= block:
+        every = self._reference_every
+        if self._history and self._history[-1].layer // every >= photo.layer // every:
             return
         # One spare, for while the newest is from the block that is printing now.
         self._history = [*self._history, photo][-(_REFERENCES + 1) :]
@@ -358,8 +387,8 @@ class PrintWatcher:
         """Return the earlier photos to send, with the entities that show them."""
         if not self.compare:
             return []
-        block = layer // _REFERENCE_EVERY
-        older = [p for p in self._history if p.layer // _REFERENCE_EVERY < block]
+        every = self._reference_every
+        older = [p for p in self._history if p.layer // every < layer // every]
         return list(
             zip(self._printer.earlier_entities, older[-_REFERENCES:], strict=False)
         )
