@@ -220,8 +220,7 @@ async def test_light_is_on_only_while_watching(hass, fake, entry, world, monkeyp
     change(hass, entry, light=True)
     monkeypatch.setattr(watcher_module, "_LIGHT_DELAY", 0)
     fake.report(**PRINTING)
-    await until(lambda: world.asked)
-    assert entry.runtime_data.light
+    await until(lambda: world.asked and entry.runtime_data.light)
     # It stays on while paused, for a look at what went wrong.
     fake.report(gcode_state="PAUSE")
     await until(lambda: entry.runtime_data.print_state == "PAUSE")
