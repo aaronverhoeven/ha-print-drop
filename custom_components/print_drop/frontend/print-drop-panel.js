@@ -738,7 +738,7 @@ class PrintDropPanel extends HTMLElement {
     const does = watcher.alerts_only ? "only alerts you for the rest of this print" : REACTIONS[watcher.reaction];
     const about = watcher.missing
       ? "An AI can look at the camera while you print, and pause a print that failed."
-      : `Checks a photo every ${every} while printing. If the print has failed, it ${does}${watcher.notifies && !watcher.alerts_only ? " and notifies you" : ""}.`;
+      : `Checks a photo ${watcher.by_layer ? "at every new layer" : `every ${every}`} while printing. If the print has failed, it ${does}${watcher.notifies && !watcher.alerts_only ? " and notifies you" : ""}.`;
     return h(
       "div",
       { class: "card" },

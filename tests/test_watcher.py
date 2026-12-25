@@ -306,3 +306,39 @@ async def test_saving_settings_keeps_compare(hass, fake, entry, world):
         },
     )
     assert entry.options["compare"] is True
+
+
+async def to_layer(fake, printer, layer):
+    """Let the print reach a layer."""
+    fake.report(**PRINTING | {"layer_num": layer})
+    await until(lambda: printer.snapshot()["layer"] == layer)
+
+
+async def test_check_at_every_layer(hass, fake, entry, world):
+    change(hass, entry, by_layer=True)
+    printer = entry.runtime_data
+    await to_layer(fake, printer, 1)
+    await until(lambda: len(world.asked) == 1)
+    await asyncio.sleep(0.3)
+    assert len(world.asked) == 1
+    await to_layer(fake, printer, 2)
+    await until(lambda: len(world.asked) == 2)
+
+
+async def test_a_long_layer_is_still_checked(hass, fake, entry, world, monkeypatch):
+    monkeypatch.setattr(watcher_module, "_LONGEST_WAIT", 0.1)
+    change(hass, entry, by_layer=True)
+    fake.report(**PRINTING)
+    await until(lambda: len(world.asked) >= 3)
+
+
+async def test_reference_spacing_can_be_chosen(hass, fake, entry, world):
+    change(hass, entry, by_layer=True, compare=True, reference_every=2)
+    printer = entry.runtime_data
+    for count, layer in enumerate(range(1, 7), 1):
+        await to_layer(fake, printer, layer)
+        await until(lambda count=count: len(world.asked) == count)
+    assert (
+        "photo 1 at layer 2, photo 2 at layer 4, photo 3 at layer 6"
+        in (world.asked[-1]["instructions"])
+    )

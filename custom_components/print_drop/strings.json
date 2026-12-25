@@ -56,12 +56,16 @@
           "interval": "Time between checks",
           "reaction": "When a print has failed",
           "notify": "Notify",
-          "light": "Keep the printer's light on while watching"
+          "light": "Keep the printer's light on while watching",
+          "by_layer": "Check at every new layer",
+          "reference_every": "Keep a comparison photo every"
         },
         "data_description": {
           "ai_entity": "An AI Task entity that can read images. Add an AI integration first if the list is empty.",
           "camera": "Leave empty to use the printer's camera from the Bambu Lab integration.",
-          "reaction": "A paused print can be resumed. A stopped print can't."
+          "reaction": "A paused print can be resumed. A stopped print can't.",
+          "by_layer": "Instead of by time. A layer that takes long is still checked every 10 minutes.",
+          "reference_every": "Used when comparing with earlier layers. The last two of these photos go with the current one."
         }
       }
     }
