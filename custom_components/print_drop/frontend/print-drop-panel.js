@@ -591,7 +591,13 @@ class PrintDropPanel extends HTMLElement {
           )
         : null,
       printer.connected && printer.problem
-        ? h("div", { class: "note error" }, `The printer reports error ${printer.problem}. Its screen says what to do.`)
+        ? h(
+            "div",
+            { class: "note error" },
+            printer.problem.text
+              ? [printer.problem.text, h("div", { class: "quiet" }, `Error ${printer.problem.code}`)]
+              : `The printer reports error ${printer.problem.code}. Its screen says what to do.`
+          )
         : null,
       printer.connected && printer.card === false
         ? h("div", { class: "note" }, "There is no SD card in the printer.")

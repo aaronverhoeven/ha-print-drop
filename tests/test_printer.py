@@ -348,3 +348,22 @@ async def test_code_never_goes_to_another_device(hass, fake, tmp_path, certifica
         assert other.logins == []
     finally:
         other.close()
+
+
+@pytest.mark.parametrize(
+    ("number", "code", "text"),
+    [
+        (0x03008005, "0300-8005", "Toolhead front cover fell off."),
+        (0x0300FFFF, "0300-FFFF", None),
+    ],
+)
+async def test_errors_are_explained(hass, fake, entry, number, code, text):
+    printer = entry.runtime_data
+    fake.report(print_error=number)
+    await until(lambda: printer.snapshot()["problem"])
+    problem = printer.snapshot()["problem"]
+    assert problem["code"] == code
+    assert (problem["text"] or "").startswith(text or "")
+    assert bool(problem["text"]) == bool(text)
+    fake.report(print_error=0)
+    await until(lambda: printer.snapshot()["problem"] is None)

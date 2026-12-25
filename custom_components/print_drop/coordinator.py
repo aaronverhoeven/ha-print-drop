@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+import json
 import logging
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import threading
 from typing import Any
 
@@ -66,6 +67,7 @@ STAGES = {
     22: "Unloading filament",
     24: "Loading filament",
 }
+_ERROR_TEXTS = Path(__file__).parent / "error_texts.json"
 _VERBS = {
     "pause": "pause",
     "resume": "resume",
@@ -103,6 +105,7 @@ class PrinterCoordinator:
         self.hass = hass
         self.entry = entry
         self.serial: str = entry.data[CONF_SERIAL]
+        self._error_texts: dict[str, dict[str, str]] = {}
         self.model, self.model_id = MODELS.get(self.serial[:3], ("printer", None))
         self.job: Job | None = None
         self.connected = False
@@ -127,6 +130,7 @@ class PrinterCoordinator:
     async def async_start(self) -> None:
         """Connect in the background."""
         data = self.entry.data
+        self._error_texts = await self.hass.async_add_executor_job(_load_error_texts)
         context = await self.hass.async_add_executor_job(
             create_ssl_context, self.serial, data[CONF_VERIFY_CERT]
         )
@@ -276,7 +280,7 @@ class PrinterCoordinator:
             "speed": _integer(state.get("spd_lvl")),
             "light": self.light,
             "stage": STAGES.get(_integer(state.get("stg_cur"))),
-            "problem": _problem(state),
+            "problem": self._problem(),
             "camera": self.watcher.camera,
             "watcher": self.watcher.snapshot(),
             "job": {**asdict(self.job), "busy": self.job.busy} if self.job else None,
@@ -294,6 +298,18 @@ class PrinterCoordinator:
                 if entity.domain == "camera":
                     return entity.entity_id
         return None
+
+    def _problem(self) -> dict[str, str | None] | None:
+        """Return the printer's error code as its screen shows it, and what it means."""
+        number = _integer(self._state.get("print_error"))
+        if not number or number < 0:
+            return None
+        code = f"{number:08X}"
+        texts = self._error_texts.get(code, {})
+        return {
+            "code": f"{code[:4]}-{code[4:]}",
+            "text": texts.get(self.model) or texts.get(""),
+        }
 
     def plan(self, plate: Plate) -> dict[str, Any]:
         """Suggest a slot per filament and list what the user should know."""
@@ -646,13 +662,9 @@ def _temperature(state: dict[str, Any], part: str) -> list[int | None]:
     ]
 
 
-def _problem(state: dict[str, Any]) -> str | None:
-    """Return the printer's error code the way its screen shows it."""
-    code = _integer(state.get("print_error"))
-    if not code or code < 0:
-        return None
-    text = f"{code:08X}"
-    return f"{text[:4]}-{text[4:]}"
+def _load_error_texts() -> dict[str, dict[str, str]]:
+    """Read Bambu Lab's explanations of the error codes."""
+    return json.loads(_ERROR_TEXTS.read_text(encoding="utf-8"))
 
 
 def _check_path(path: str) -> None:

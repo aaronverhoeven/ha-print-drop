@@ -6,6 +6,7 @@ Send sliced files to a Bambu Lab printer from Home Assistant, and start printing
 - Filaments are matched to the spools in your AMS by material and color. You can change the match.
 - Files already on the printer's SD card can be printed again or deleted.
 - Follow the print with the camera, temperatures and time left. Pause, resume or stop it, and change its speed or the light.
+- When the printer reports an error, see what it means and what to do.
 - An optional print watcher shows camera photos to an AI while printing, and pauses the print and alerts you when it has failed.
 - No Bambu Lab account or cloud is used. Nothing leaves your network, unless you choose an online AI for the watcher.
 
@@ -99,7 +100,7 @@ The tests run against `tests/fake_printer.py`, a small stand-in for a P1S.
 
 ## Credits
 
-The [ha-bambulab](https://github.com/greghesp/ha-bambulab) project (MIT license) worked out much of how these printers behave. The Bambu Lab CA certificates come from there.
+The [ha-bambulab](https://github.com/greghesp/ha-bambulab) project (MIT license) worked out much of how these printers behave. The Bambu Lab CA certificates and the explanations of error codes come from there. `scripts/update_error_texts.py` updates the explanations.
 
 This project isn't affiliated with Bambu Lab.
 
